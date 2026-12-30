@@ -57,7 +57,7 @@ def _enviar_alerta_admin(asunto: str, cuerpo: str):
         msg["To"] = "contacto@digixando.es"
         msg["Subject"] = f"[DIGIXANDO ALERTA] {asunto}"
         msg.set_content(cuerpo)
-    with smtplib.SMTP_SSL("smtp." + "dondominio.com", 465, timeout=8) as smtp:
+        with smtplib.SMTP_SSL("smtp." + "dondominio.com", 465, timeout=8) as smtp:
             smtp.login("contacto@digixando.es", email_pass)
             smtp.send_message(msg)
     except Exception:
