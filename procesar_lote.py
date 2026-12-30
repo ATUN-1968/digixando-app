@@ -100,10 +100,24 @@ def obtener_imagenes_de_carpeta(carpeta: Path) -> list[tuple[str, bytes | str, s
                     archivos_procesables.append((f"{ruta.name}_p{num_pag}", img_comp, mime_comp))
     return archivos_procesables
 
+def _obtener_modelos_disponibles() -> list[str]:
+    try:
+        disponibles = []
+        for m in client.models.list():
+            nombre = getattr(m, "name", "").replace("models/", "")
+            if "gemini" in nombre and "flash" in nombre and "embedding" not in nombre and "tts" not in nombre:
+                disponibles.append(nombre)
+        if disponibles:
+            disponibles.sort(reverse=True)
+            return disponibles[:4]
+    except Exception:
+        pass
+    return ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest", "gemini-2.5-pro"]
+
 def _llamar_api_documento(elemento: tuple[int, tuple[str, bytes | str, str]], prompt: str) -> tuple[int, str, list[dict]]:
     idx_img, (nombre_archivo, contenido, mime) = elemento
     print(f"Analizando {nombre_archivo}...", flush=True)
-    modelos_activos = ["gemini-3-flash-preview", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.5-flash"]
+    modelos_activos = _obtener_modelos_disponibles()
     for mod in modelos_activos:
         for intento in range(1, 3):
             try:
@@ -130,6 +144,7 @@ def _llamar_api_documento(elemento: tuple[int, tuple[str, bytes | str, str]], pr
                     continue
                 break
     return idx_img, nombre_archivo, []
+
 
 def analizar_lote(carpeta: Path, nif_cliente_esperado: str) -> list[dict]:
     imagenes = obtener_imagenes_de_carpeta(carpeta)
