@@ -103,30 +103,32 @@ def obtener_imagenes_de_carpeta(carpeta: Path) -> list[tuple[str, bytes | str, s
 def _llamar_api_documento(elemento: tuple[int, tuple[str, bytes | str, str]], prompt: str) -> tuple[int, str, list[dict]]:
     idx_img, (nombre_archivo, contenido, mime) = elemento
     print(f"Analizando {nombre_archivo}...", flush=True)
-    for intento in range(1, 5):
-        try:
-            if mime == "text/plain":
-                entrada_modelo = [f"TEXTO EXTRAIDO DEL PDF:\n{contenido}", prompt]
-            else:
-                entrada_modelo = [types.Part.from_bytes(data=contenido, mime_type=mime), prompt]
+    modelos_activos = ["gemini-3-flash-preview", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.5-flash"]
+    for mod in modelos_activos:
+        for intento in range(1, 3):
+            try:
+                if mime == "text/plain":
+                    entrada_modelo = [f"TEXTO EXTRAIDO DEL PDF:\n{contenido}", prompt]
+                else:
+                    entrada_modelo = [types.Part.from_bytes(data=contenido, mime_type=mime), prompt]
 
-            respuesta = client.models.generate_content(
-                model="gemini-2.5-flash",
-                contents=entrada_modelo,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=LoteTickets,
-                    temperature=0.0
+                respuesta = client.models.generate_content(
+                    model=mod,
+                    contents=entrada_modelo,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_schema=LoteTickets,
+                        temperature=0.0
+                    )
                 )
-            )
-            resultado = json.loads(respuesta.text)
-            return idx_img, nombre_archivo, resultado.get("tickets", [])
-        except Exception as e:
-            print(f"Error en {nombre_archivo}: {e}", flush=True)
-            if "429" in str(e) and intento < 4:
-                time.sleep(intento * 3)
-                continue
-            break
+                resultado = json.loads(respuesta.text)
+                return idx_img, nombre_archivo, resultado.get("tickets", [])
+            except Exception as e:
+                print(f"Error en {nombre_archivo} [{mod}]: {e}", flush=True)
+                if "429" in str(e) and intento < 2:
+                    time.sleep(3)
+                    continue
+                break
     return idx_img, nombre_archivo, []
 
 def analizar_lote(carpeta: Path, nif_cliente_esperado: str) -> list[dict]:
