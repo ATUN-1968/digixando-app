@@ -50,7 +50,7 @@ def inicializar_db():
 
     def _enviar_alerta_admin(asunto: str, cuerpo: str):
         try:
-        try:
+            try:
             import streamlit as st
             email_pass = str(st.secrets["EMAIL_PASS"]).strip()
         except Exception:
