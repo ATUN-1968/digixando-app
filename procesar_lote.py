@@ -63,8 +63,8 @@ def deducir_trimestre_lote(registros: list[dict]) -> str:
     q_actual = (ahora.month - 1) // 3 + 1
     return f"{q_actual}T {ahora.year}"
 
-def comprimir_imagen_bytes(img_bytes: bytes, max_lado: int = 1600, calidad: int = 82) -> tuple[bytes, str]:
-    """Reduce el peso de la imagen sin perder legibilidad en tickets y facturas."""
+def comprimir_imagen_bytes(img_bytes: bytes, max_lado: int = 2400, calidad: int = 90) -> tuple[bytes, str]:
+    """Reduce el peso manteniendo alta nitidez para hojas A4 con varios tickets pequeños."""
     try:
         with Image.open(io.BytesIO(img_bytes)) as img:
             if img.mode in ("RGBA", "P"):
@@ -95,39 +95,38 @@ def obtener_imagenes_de_carpeta(carpeta: Path) -> list[tuple[str, bytes | str, s
                 if len(texto_nativo) > 50:
                     archivos_procesables.append((f"{ruta.name}_p{num_pag}", texto_nativo, "text/plain"))
                 else:
-                    pix = page.get_pixmap(dpi=150)
+                    pix = page.get_pixmap(dpi=200)
                     img_comp, mime_comp = comprimir_imagen_bytes(pix.tobytes("png"))
                     archivos_procesables.append((f"{ruta.name}_p{num_pag}", img_comp, mime_comp))
     return archivos_procesables
+
 def _llamar_api_documento(elemento: tuple[int, tuple[str, bytes | str, str]], prompt: str) -> tuple[int, str, list[dict]]:
     idx_img, (nombre_archivo, contenido, mime) = elemento
     print(f"Analizando {nombre_archivo}...", flush=True)
-    modelos_probar = ["gemini-3.5-flash", "gemini-2.5-flash"]
-    for mod in modelos_probar:
-        for intento in range(1, 4):
-            try:
-                if mime == "text/plain":
-                    entrada_modelo = [f"TEXTO EXTRAIDO DEL PDF:\n{contenido}", prompt]
-                else:
-                    entrada_modelo = [types.Part.from_bytes(data=contenido, mime_type=mime), prompt]
+    for intento in range(1, 5):
+        try:
+            if mime == "text/plain":
+                entrada_modelo = [f"TEXTO EXTRAIDO DEL PDF:\n{contenido}", prompt]
+            else:
+                entrada_modelo = [types.Part.from_bytes(data=contenido, mime_type=mime), prompt]
 
-                respuesta = client.models.generate_content(
-                    model=mod,
-                    contents=entrada_modelo,
-                    config=types.GenerateContentConfig(
-                        response_mime_type="application/json",
-                        response_schema=LoteTickets,
-                        temperature=0.0
-                    )
+            respuesta = client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=entrada_modelo,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=LoteTickets,
+                    temperature=0.0
                 )
-                resultado = json.loads(respuesta.text)
-                return idx_img, nombre_archivo, resultado.get("tickets", [])
-            except Exception as e:
-                print(f"Error en {nombre_archivo} [{mod}]: {e}", flush=True)
-                if "429" in str(e) and intento < 3:
-                    time.sleep(intento * 3)
-                    continue
-                break
+            )
+            resultado = json.loads(respuesta.text)
+            return idx_img, nombre_archivo, resultado.get("tickets", [])
+        except Exception as e:
+            print(f"Error en {nombre_archivo}: {e}", flush=True)
+            if "429" in str(e) and intento < 4:
+                time.sleep(intento * 3)
+                continue
+            break
     return idx_img, nombre_archivo, []
 
 def analizar_lote(carpeta: Path, nif_cliente_esperado: str) -> list[dict]:
@@ -135,9 +134,10 @@ def analizar_lote(carpeta: Path, nif_cliente_esperado: str) -> list[dict]:
     print(f"Encontradas {len(imagenes)} imagenes/paginas para procesar en paralelo (5 hilos)...")
     prompt = f"""
     Eres un experto fiscal español en LIVA, IRPF y RD 1619/2012.
-    Analiza el documento (imagen o texto). Puede haber uno o varios tickets/facturas.
-    Extrae TODOS los documentos completos y legibles (incluidos tickets largos en formato tira o PDF digital). Ignora solo los que estén físicamente cortados por la mitad sin totales ni datos del emisor.
-    Asegúrate de leer cada ticket de forma independiente sin mezclar importes entre tickets cercanos.
+    REGLA CRÍTICA DE ESCANEO MÚLTIPLE: Una misma imagen o página PDF puede contener VARIOS tickets, recibos o facturas pegados juntos (por ejemplo, 2, 3, 4 o más tickets en un mismo folio A4).
+    Recorre TODA la imagen de arriba a abajo y de izquierda a derecha (arriba-izquierda, arriba-derecha, abajo-izquierda, abajo-derecha) y devuelve UN OBJETO SEPARADO en la lista 'tickets' por CADA ticket, factura o resguardo independiente visible.
+    NO omitas ningún ticket pequeño ni fusiones dos tickets distintos en uno solo. Ignora únicamente trozos cortados donde sea imposible leer ni el proveedor ni el importe total.
+    Asegúrate de asignar a cada ticket su propia fecha, proveedor, NIF e importes exactos sin mezclar datos entre tickets vecinos.
     Comprueba si aparece el NIF del cliente receptor ({nif_cliente_esperado}).
     Comprueba si la factura tiene retención de IRPF (ej. 15%, 7% o 19%) y extrae tipo_irpf y cuota_irpf (en positivo).
     Detecta si es compra de bien de inversión / inmovilizado (es_inmovilizado = True para ordenadores, móviles, maquinaria, mobiliario).
@@ -158,11 +158,13 @@ def analizar_lote(carpeta: Path, nif_cliente_esperado: str) -> list[dict]:
     for idx_img, nombre_archivo, tickets_detectados in resultados_paralelos:
         importes_en_esta_imagen = {}
         for t in tickets_detectados:
-            prov_limpio = limpiar_txt(t["proveedor"]).upper()[:8].strip()
-            huella = f"{prov_limpio}_{t['fecha']}_{round(t['total'], 2)}"
+            prov_limpio = limpiar_txt(t["proveedor"]).upper()[:10].strip()
+            num_doc_limpio = limpiar_txt(t.get("numero_doc", "")).upper().strip()
+            huella = f"{prov_limpio}_{num_doc_limpio}_{t['fecha']}_{round(t['total'], 2)}"
             if huella in huellas_vistas or (t["fecha"] == "00/00/0000" and not t["nif_emisor"]):
                 continue
             huellas_vistas.add(huella)
+
 
             estado = "DEDUCIBLE"
             motivo = "Cumple requisitos formales"
