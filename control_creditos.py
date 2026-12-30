@@ -46,7 +46,7 @@ def inicializar_db():
                 detalle TEXT NOT NULL
     ) """)
 
-   def _enviar_alerta_admin(asunto: str, cuerpo: str):
+def _enviar_alerta_admin(asunto: str, cuerpo: str):
     try:
         import streamlit as st
         email_pass = str(st.secrets["EMAIL_PASS"]).strip()
