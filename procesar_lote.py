@@ -2,6 +2,7 @@ import os
 import io
 import json
 import time
+import base64
 from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
 from datetime import datetime
@@ -10,19 +11,29 @@ import pandas as pd
 from PIL import Image
 from pathlib import Path
 from pydantic import BaseModel, Field
-from google import genai
-from google.genai import types
+from openai import OpenAI
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 
 from generador_pdf_digixando import crear_pdf_revision_gestoria, limpiar_txt
 
 import streamlit as st
 try:
-    API_KEY = st.secrets["GEMINI_API_KEY"]
+    API_KEY = st.secrets["OPENROUTER_API_KEY"]
 except Exception:
     claves = dict(linea.strip().split("=", 1) for linea in Path("claves.txt").read_text(encoding="utf-8").splitlines() if "=" in linea)
-    API_KEY = claves["GEMINI_API_KEY"]
-client = genai.Client(api_key=API_KEY)
+    API_KEY = claves.get("OPENROUTER_API_KEY", "")
+
+client = OpenAI(
+    base_url="https://openrouter.ai/api/v1",
+
+    api_key=API_KEY,
+    default_headers={
+        "HTTP-Referer": "https://digixando.es",
+        "X-Title": "Digixando.es"
+    }
+)
+
+MODELO_OPENROUTER = "google/gemini-2.5-flash"
 
 class TicketExtraido(BaseModel):
     fecha: str = Field(description="Fecha del documento en formato DD/MM/AAAA")
@@ -100,55 +111,47 @@ def obtener_imagenes_de_carpeta(carpeta: Path) -> list[tuple[str, bytes | str, s
                     archivos_procesables.append((f"{ruta.name}_p{num_pag}", img_comp, mime_comp))
     return archivos_procesables
 
-def _obtener_modelos_disponibles() -> list[str]:
-    try:
-        disponibles = []
-        for m in client.models.list():
-            nombre = getattr(m, "name", "").replace("models/", "")
-            if "gemini" in nombre and "flash" in nombre and "embedding" not in nombre and "tts" not in nombre:
-                disponibles.append(nombre)
-        if disponibles:
-            disponibles.sort(reverse=True)
-            return disponibles[:4]
-    except Exception:
-        pass
-    return ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest", "gemini-2.5-pro"]
-
 def _llamar_api_documento(elemento: tuple[int, tuple[str, bytes | str, str]], prompt: str) -> tuple[int, str, list[dict]]:
     idx_img, (nombre_archivo, contenido, mime) = elemento
-    print(f"Analizando {nombre_archivo}...", flush=True)
-    modelos_activos = _obtener_modelos_disponibles()
-    for mod in modelos_activos:
-        for intento in range(1, 3):
-            try:
-                if mime == "text/plain":
-                    entrada_modelo = [f"TEXTO EXTRAIDO DEL PDF:\n{contenido}", prompt]
-                else:
-                    entrada_modelo = [types.Part.from_bytes(data=contenido, mime_type=mime), prompt]
+    print(f"Analizando {nombre_archivo} con OpenRouter...", flush=True)
+    for intento in range(1, 3):
+        try:
+            if mime == "text/plain":
+                mensajes = [
+                    {"role": "user", "content": f"TEXTO EXTRAIDO DEL PDF:\n{contenido}\n\n{prompt}"}
+                ]
+            else:
+                b64_img = base64.b64encode(contenido).decode("utf-8")
+                mensajes = [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": prompt},
+                            {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64_img}"}}
+                        ]
+                    }
+                ]
 
-                respuesta = client.models.generate_content(
-                    model=mod,
-                    contents=entrada_modelo,
-                    config=types.GenerateContentConfig(
-                        response_mime_type="application/json",
-                        response_schema=LoteTickets,
-                        temperature=0.0
-                    )
-                )
-                resultado = json.loads(respuesta.text)
-                return idx_img, nombre_archivo, resultado.get("tickets", [])
-            except Exception as e:
-                print(f"Error en {nombre_archivo} [{mod}]: {e}", flush=True)
-                if "429" in str(e) and intento < 2:
-                    time.sleep(3)
-                    continue
-                break
+            respuesta = client.beta.chat.completions.parse(
+                model=MODELO_OPENROUTER,
+                messages=mensajes,
+                response_format=LoteTickets,
+                temperature=0.0
+            )
+            objeto_parsed = respuesta.choices[0].message.parsed
+            if objeto_parsed:
+                return idx_img, nombre_archivo, [t.model_dump() for t in objeto_parsed.tickets]
+            resultado = json.loads(respuesta.choices[0].message.content)
+            return idx_img, nombre_archivo, resultado.get("tickets", [])
+        except Exception as e:
+            print(f"Error en {nombre_archivo} [intento {intento}]: {e}", flush=True)
+            if intento < 2:
+                time.sleep(1.5)
+                continue
     return idx_img, nombre_archivo, []
-
-
 def analizar_lote(carpeta: Path, nif_cliente_esperado: str) -> list[dict]:
     imagenes = obtener_imagenes_de_carpeta(carpeta)
-    print(f"Encontradas {len(imagenes)} imagenes/paginas para procesar en paralelo (5 hilos)...")
+    print(f"Encontradas {len(imagenes)} imagenes/paginas para procesar en paralelo (12 hilos)...")
     prompt = f"""
     Eres un experto fiscal español en LIVA, IRPF y RD 1619/2012.
     REGLA CRÍTICA DE ESCANEO MÚLTIPLE: Una misma imagen o página PDF puede contener VARIOS tickets, recibos o facturas pegados juntos (por ejemplo, 2, 3, 4 o más tickets en un mismo folio A4).
@@ -162,7 +165,7 @@ def analizar_lote(carpeta: Path, nif_cliente_esperado: str) -> list[dict]:
     """
 
     items_indexados = list(enumerate(imagenes))
-    with ThreadPoolExecutor(max_workers=5) as executor:
+    with ThreadPoolExecutor(max_workers=12) as executor:
         resultados_paralelos = list(executor.map(lambda it: _llamar_api_documento(it, prompt), items_indexados))
 
     resultados_paralelos.sort(key=lambda x: x[0])
@@ -181,7 +184,6 @@ def analizar_lote(carpeta: Path, nif_cliente_esperado: str) -> list[dict]:
             if huella in huellas_vistas or (t["fecha"] == "00/00/0000" and not t["nif_emisor"]):
                 continue
             huellas_vistas.add(huella)
-
 
             estado = "DEDUCIBLE"
             motivo = "Cumple requisitos formales"
@@ -245,6 +247,7 @@ def analizar_lote(carpeta: Path, nif_cliente_esperado: str) -> list[dict]:
             contador += 1
 
     return registros_brutos
+    
 def formatear_hoja_importable(ws, col_base: str = None, col_iva: str = None, col_total: str = None):
     fill_header = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
     font_header = Font(color="FFFFFF", bold=True, size=10)
