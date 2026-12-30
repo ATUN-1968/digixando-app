@@ -99,32 +99,34 @@ def obtener_imagenes_de_carpeta(carpeta: Path) -> list[tuple[str, bytes | str, s
                     img_comp, mime_comp = comprimir_imagen_bytes(pix.tobytes("png"))
                     archivos_procesables.append((f"{ruta.name}_p{num_pag}", img_comp, mime_comp))
     return archivos_procesables
-def _llamar_api_documento(item: tuple[int, tuple[str, bytes | str, str]], prompt: str) -> tuple[int, str, list[dict]]:
-    idx_img, (nombre_archivo, contenido, mime) = item
-    print(f"Leyendo {nombre_archivo}...")
-    for intento in range(1, 7):
-        try:
-            if mime == "text/plain":
-                entrada_modelo = [f"TEXTO EXTRAIDO DEL PDF:\n{contenido}", prompt]
-            else:
-                entrada_modelo = [types.Part.from_bytes(data=contenido, mime_type=mime), prompt]
+def _llamar_api_documento(elemento: tuple[int, tuple[str, bytes | str, str]], prompt: str) -> tuple[int, str, list[dict]]:
+    idx_img, (nombre_archivo, contenido, mime) = elemento
+    print(f"Analizando {nombre_archivo}...", flush=True)
+    modelos_probar = ["gemini-3.5-flash", "gemini-2.5-flash"]
+    for mod in modelos_probar:
+        for intento in range(1, 4):
+            try:
+                if mime == "text/plain":
+                    entrada_modelo = [f"TEXTO EXTRAIDO DEL PDF:\n{contenido}", prompt]
+                else:
+                    entrada_modelo = [types.Part.from_bytes(data=contenido, mime_type=mime), prompt]
 
-            response = client.models.generate_content(
-                model="gemini-2.5-flash",
-                contents=entrada_modelo,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=LoteTickets,
-                    temperature=0.0
+                respuesta = client.models.generate_content(
+                    model=mod,
+                    contents=entrada_modelo,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_schema=LoteTickets,
+                        temperature=0.0
+                    )
                 )
-            )
-            resultado = json.loads(response.text)
-            return idx_img, nombre_archivo, resultado.get("tickets", [])
-        except Exception as e:
-            if ("503" in str(e) or "429" in str(e)) and intento < 6:
-                time.sleep(intento * 4)
-            else:
-                print(f"   Error en {nombre_archivo}: {e}")
+                resultado = json.loads(respuesta.text)
+                return idx_img, nombre_archivo, resultado.get("tickets", [])
+            except Exception as e:
+                print(f"Error en {nombre_archivo} [{mod}]: {e}", flush=True)
+                if "429" in str(e) and intento < 3:
+                    time.sleep(intento * 3)
+                    continue
                 break
     return idx_img, nombre_archivo, []
 
