@@ -488,3 +488,29 @@ if "resultado_digixando" in st.session_state:
         st.caption("Resguardos TPV sin factura, albaranes, duplicados o tickets sin NIF frenados antes del Modelo 303.")
         st.dataframe(df_rev, use_container_width=True, hide_index=True)
 
+with st.sidebar:
+    st.divider()
+    with st.expander("🔐 Administración Digixando"):
+        clave_admin = st.text_input("Clave Admin", type="password", key="admin_pwd")
+        clave_real = ""
+        try:
+            clave_real = str(st.secrets["EMAIL_PASS"]).strip()
+        except Exception:
+            pass
+        if clave_admin and clave_real and clave_admin == clave_real:
+            from control_creditos import _conectar, registrar_pago, inicializar_db
+            inicializar_db()
+            with _conectar() as conn:
+                gests = conn.execute("SELECT email, nombre, pin, saldo FROM gestorias ORDER BY ultima_actividad DESC").fetchall()
+            if gests:
+                opciones = {f"{g['nombre']} ({g['email']}) | Saldo: {g['saldo']} | PIN: {g['pin']}": g["email"] for g in gests}
+                sel_label = st.selectbox("Selecciona Gestoría", list(opciones.keys()))
+                paq_sel = st.radio("Paquete pagado", ["Paquete Medio (+1.000 cred · 150 €)", "Paquete Grande (+2.500 cred · 300 €)"])
+                if st.button("✅ Confirmar Recarga", use_container_width=True):
+                    if "Medio" in paq_sel:
+                        registrar_pago(opciones[sel_label], 1000, "150,00 EUR + IVA", "Compra Paquete Medio")
+                    else:
+                        registrar_pago(opciones[sel_label], 2500, "300,00 EUR + IVA", "Compra Paquete Grande")
+                    st.success("¡Créditos recargados! Recarga la página para ver el nuevo saldo.")
+
+
