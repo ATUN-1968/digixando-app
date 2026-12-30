@@ -47,9 +47,8 @@ def inicializar_db():
             )
         """)
 
-
     def _enviar_alerta_admin(asunto: str, cuerpo: str):
-        try:
+    try:
         email_pass = ""
         try:
             import streamlit as st
@@ -75,6 +74,7 @@ def inicializar_db():
             smtp.send_message(msg)
     except Exception:
         pass
+
 def _respaldar_y_actualizar_panel():
     CARPETA_BACKUP.mkdir(exist_ok=True)
     hoy = datetime.now().strftime("%Y-%m-%d")
