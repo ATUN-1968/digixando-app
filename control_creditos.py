@@ -47,34 +47,22 @@ def inicializar_db():
             )
         """)
 
-    def _enviar_alerta_admin(asunto: str, cuerpo: str):
-        try:
-        email_pass = ""
-        try:
-            import streamlit as st
-            email_pass = str(st.secrets["EMAIL_PASS"]).strip()
-        except Exception:
-            ruta_claves = CARPETA_ACTUAL / "claves.txt"
-            if ruta_claves.exists():
-                claves = dict(linea.strip().split("=", 1) for linea in ruta_claves.read_text(encoding="utf-8").splitlines() if "=" in linea)
-                email_pass = claves.get("EMAIL_PASS", "").strip()
-
+   def _enviar_alerta_admin(asunto: str, cuerpo: str):
+    try:
+        import streamlit as st
+        email_pass = str(st.secrets["EMAIL_PASS"]).strip()
         if not email_pass:
             return
-
         msg = EmailMessage()
         msg["From"] = "contacto@digixando.es"
         msg["To"] = "contacto@digixando.es"
         msg["Subject"] = f"[DIGIXANDO ALERTA] {asunto}"
         msg.set_content(cuerpo)
-
-        servidor_smtp = "smtp." + "dondominio.com"
-        with smtplib.SMTP_SSL(servidor_smtp, 465, timeout=8) as smtp:
+    with smtplib.SMTP_SSL("smtp." + "dondominio.com", 465, timeout=8) as smtp:
             smtp.login("contacto@digixando.es", email_pass)
             smtp.send_message(msg)
     except Exception:
         pass
-
 def _respaldar_y_actualizar_panel():
     CARPETA_BACKUP.mkdir(exist_ok=True)
     hoy = datetime.now().strftime("%Y-%m-%d")
