@@ -33,7 +33,7 @@ client = OpenAI(
     }
 )
 
-MODELO_OPENROUTER = "google/gemini-2.5-flash"
+MODELO_OPENROUTER = "google/gemini-3.1-flash-lite"
 
 class TicketExtraido(BaseModel):
     fecha: str = Field(description="Fecha del documento en formato DD/MM/AAAA")
