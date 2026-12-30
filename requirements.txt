@@ -6,3 +6,4 @@ pandas
 openpyxl
 fpdf2
 Pillow
+openai 
