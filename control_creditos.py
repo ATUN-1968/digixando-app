@@ -44,8 +44,7 @@ def inicializar_db():
                 creditos TEXT NOT NULL,
                 importe TEXT NOT NULL,
                 detalle TEXT NOT NULL
-            )
-        """)
+    ) """)
 
    def _enviar_alerta_admin(asunto: str, cuerpo: str):
     try:
