@@ -475,62 +475,59 @@ if st.query_params.get("admin") == "1":
             else:
                 st.session_state["admin_intentos"] = intentos + 1
                 st.warning(f"Contraseña incorrecta ({intentos + 1}/3 intentos).")
-# --- BIENVENIDA VISUAL DE 3 PASOS ---
-p1, p2, p3 = st.columns(3)
-with p1:
-    st.markdown(
-        """
-        <div class="paso-card">
-            <div class="paso-num">PASO 1</div>
-            <div class="paso-titulo">Identifica tu Gestoría y ajusta tu programa</div>
-            <p class="paso-texto">Introduce tu email a la izquierda (tienes <b>50 documentos de cortesía</b> sin compromiso) y marca tu programa y dígitos una sola vez.</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-with p2:
-    st.markdown(
-        """
-        <div class="paso-card">
-            <div class="paso-num">PASO 2</div>
-            <div class="paso-titulo">Indica el cliente y sube el lote</div>
-            <p class="paso-texto">Escribe el titular y NIF del cliente y arrastra fotos sueltas, folios con varios tickets pegados, PDFs o un ZIP.</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-with p3:
-    st.markdown(
-        """
-        <div class="paso-card">
-            <div class="paso-num">PASO 3</div>
-            <div class="paso-titulo">Descarga directa e importa</div>
-            <p class="paso-texto">Obtén al instante los archivos listos para aspirar en tu programa contable + Informe LIVA cuadrado y listo para firmar.</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-st.write("")
-
-# --- GUIA RAPIDA (ABIERTA LA PRIMERA VEZ, CERRADA CUANDO YA SE USA) ---
+# --- PRIMEROS PASOS Y GUIA RAPIDA (ABIERTA LA PRIMERA VEZ, CERRADA CUANDO YA SE USA) ---
 with st.expander(
-    "📖 Guía rápida de uso e importación en tu programa contable (Clic para abrir / cerrar)",
+    "📖 Primeros pasos y guía de importación (Clic para abrir / cerrar)",
     expanded=not es_gestoria_recurrente,
 ):
+    p1, p2, p3 = st.columns(3)
+    with p1:
+        st.markdown(
+            """
+            <div class="paso-card">
+                <div class="paso-titulo">🏢 1. Gestoría y Programa</div>
+                <p class="paso-texto">Pon tu email (<b>50 docs de cortesía</b>) y ajusta software y dígitos (7–12).</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with p2:
+        st.markdown(
+            """
+            <div class="paso-card">
+                <div class="paso-titulo">📄 2. Cliente y Lote</div>
+                <p class="paso-texto">Indica titular y NIF, y sube fotos, PDFs o folios con varios tickets.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with p3:
+        st.markdown(
+            """
+            <div class="paso-card">
+                <div class="paso-titulo">📥 3. Descarga Directa</div>
+                <p class="paso-texto">Baja al instante los ficheros para importar + Informe LIVA firmado.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    st.write("")
     g1, g2 = st.columns(2)
     with g1:
         st.markdown(
-            "**Cómo preparar y subir documentos:**\n"
-            "- Puedes subir **hasta 50 documentos de un golpe** (fotos de móvil, PDFs multipágina o varios tickets juntos en un mismo folio A4).\n"
-            "- Digixando separa automáticamente cada ticket, filtra resguardos TPV sin IVA, albaranes y facturas >400 € sin NIF receptor, y detecta retenciones IRPF e inmovilizado."
+            "**Subida masiva inteligente:**\n"
+            "- Sube **hasta 50 documentos de un golpe** (móvil, PDF o varios tickets juntos en un folio A4).\n"
+            "- Filtra automáticamente resguardos TPV sin IVA, albaranes y facturas >400 € sin NIF."
         )
     with g2:
         st.markdown(
-            "**Cómo importar los archivos descargados:**\n"
-            "- **ContaSOL:** Ve a *Utilidades → Importaciones → Archivos Excel (.xlsx)* y selecciona `APU.xlsx` e `IVS.xlsx`.\n"
-            "- **a3asesor:** Ve a *Utilidades → Importación / Exportación → Enlace Contable* y selecciona `SUENLACE.DAT`.\n"
-            "- **Sage 50 / Holded / Otros:** Importa asientos desde Excel cargando la pestaña `01_RESUMEN_IMPORTABLE`."
+            "**Importación directa en 4 clics:**\n"
+            "- **ContaSOL:** *Utilidades → Importaciones → Archivos Excel (.xlsx)* (`APU.xlsx` e `IVS.xlsx`).\n"
+            "- **a3asesor:** *Utilidades → Importación / Exportación → Enlace Contable* (`SUENLACE.DAT`).\n"
+            "- **Sage 50 / Holded / Otros:** Importar Excel desde la pestaña `01_RESUMEN_IMPORTABLE`."
+        )
+
         )
 
 archivos_subidos = st.file_uploader(
