@@ -24,7 +24,7 @@ except Exception:
     API_KEY = claves.get("OPENROUTER_API_KEY", "")
 
 client = OpenAI(
-    base_url="https://openrouter.ai",
+    base_url="https://openrouter.ai/api/v1"
     api_key=API_KEY,
     default_headers={
         "HTTP-Referer": "https://digixando.es",
@@ -32,7 +32,7 @@ client = OpenAI(
     }
 )
 
-MODELO_OPENROUTER = "google/gemini-3.1-flash-lite"
+MODELO_OPENROUTER = "google/gemini-2.5-flash-lite"
 
 def formatear_cuenta_pgc(raiz: str, num_digitos: int) -> str:
     """Construye una subcuenta PGC exacta de 7 a 12 dígitos."""
