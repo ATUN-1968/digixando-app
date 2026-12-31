@@ -199,13 +199,14 @@ def _normalizar_software(nombre_ui: str) -> str:
 # --- CABECERA EJECUTIVA ---
 st.markdown(
     """
-    <div class="hero-digixando">
-        <div class="hero-badge">Motor Fiscal IA · LIVA · IRPF · RD 1619/2012</div>
+        <div class="hero-digixando">
+        <div class="hero-badge">Filtro Previo · Facturas Soportadas · LIVA · IRPF · RD 1619/2012</div>
         <div class="hero-title">Digixando.es | Filtro Previo LIVA y Enlace Contable Directo</div>
         <p class="hero-sub">
-            Digitalización masiva de lotes · Separación automática de tickets en un mismo folio, filtro de TPV sin factura y generación directa lista para importar.
-        </p>
-    </div>
+            Clasificación masiva de facturas soportadas · Separación automática de tickets en un mismo folio, filtro de resguardos TPV sin factura y tickets sin NIF desde lotes en PDF, JPG, PNG, WEBP o ZIP-Lote directo a tu contabilidad.
+          </p>
+          </div>
+
     """,
     unsafe_allow_html=True,
 )
