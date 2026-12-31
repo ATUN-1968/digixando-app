@@ -478,7 +478,7 @@ if st.query_params.get("admin") == "1":
 # --- PRIMEROS PASOS Y GUIA RAPIDA (ABIERTA LA PRIMERA VEZ, CERRADA CUANDO YA SE USA) ---
 with st.expander(
     "📖 Primeros pasos y guía de importación (Clic para abrir / cerrar)",
-    expanded=not es_gestoria_recurrente,
+        expanded=False,
 ):
     p1, p2, p3 = st.columns(3)
     with p1:
