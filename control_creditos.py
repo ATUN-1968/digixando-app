@@ -1,3 +1,4 @@
+import io
 import sqlite3
 import random
 import shutil
@@ -6,19 +7,18 @@ import smtplib
 from email.message import EmailMessage
 from datetime import datetime
 from pathlib import Path
+import pandas as pd
 
 CARPETA_ACTUAL = Path(__file__).resolve().parent
 ARCHIVO_DB = CARPETA_ACTUAL / "digixando.db"
 ARCHIVO_HTML = CARPETA_ACTUAL / "PANEL_CONTABILIDAD.html"
 CARPETA_BACKUP = CARPETA_ACTUAL / "_RESPALDO_CONTABILIDAD"
 
-
 def _conectar() -> sqlite3.Connection:
     conn = sqlite3.connect(ARCHIVO_DB, timeout=30.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     return conn
-
 
 def inicializar_db():
     with _conectar() as conn:
@@ -31,9 +31,20 @@ def inicializar_db():
                 comprados INTEGER NOT NULL DEFAULT 50,
                 consumidos INTEGER NOT NULL DEFAULT 0,
                 saldo INTEGER NOT NULL DEFAULT 50,
-                ultima_actividad TEXT NOT NULL
+                ultima_actividad TEXT NOT NULL,
+                software_pref TEXT NOT NULL DEFAULT 'ContaSOL',
+                digitos_pref INTEGER NOT NULL DEFAULT 8,
+                raiz_gasto_pref TEXT NOT NULL DEFAULT '629'
             )
         """)
+        cols_existentes = {row["name"] for row in conn.execute("PRAGMA table_info(gestorias)").fetchall()}
+        if "software_pref" not in cols_existentes:
+            conn.execute("ALTER TABLE gestorias ADD COLUMN software_pref TEXT NOT NULL DEFAULT 'ContaSOL'")
+        if "digitos_pref" not in cols_existentes:
+            conn.execute("ALTER TABLE gestorias ADD COLUMN digitos_pref INTEGER NOT NULL DEFAULT 8")
+        if "raiz_gasto_pref" not in cols_existentes:
+            conn.execute("ALTER TABLE gestorias ADD COLUMN raiz_gasto_pref TEXT NOT NULL DEFAULT '629'")
+
         conn.execute("""
             CREATE TABLE IF NOT EXISTS historial (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -44,7 +55,8 @@ def inicializar_db():
                 creditos TEXT NOT NULL,
                 importe TEXT NOT NULL,
                 detalle TEXT NOT NULL
-    ) """)
+            )
+        """)
 
 def _enviar_alerta_admin(asunto: str, cuerpo: str):
     try:
@@ -62,12 +74,40 @@ def _enviar_alerta_admin(asunto: str, cuerpo: str):
             smtp.send_message(msg)
     except Exception:
         pass
+
+def enviar_confirmacion_recarga_gestoria(email_destino: str, nombre_gest: str, creditos_sumados: int, nuevo_saldo: int, pin: str, paquete: str) -> bool:
+    try:
+        import streamlit as st
+        email_pass = str(st.secrets["EMAIL_PASS"]).strip()
+        if not email_pass:
+            return False
+        msg = EmailMessage()
+        msg["From"] = "Digixando.es <contacto@digixando.es>"
+        msg["To"] = email_destino
+        msg["Subject"] = f"Confirmacion de Recarga (+{creditos_sumados} docs) y PIN de Seguridad | Digixando.es"
+        msg.set_content(
+            f"Hola {nombre_gest},\n\n"
+            f"Confirmamos la activacion de tu recarga en Digixando.es:\n"
+            f"- Paquete activado: {paquete} (+{creditos_sumados} documentos sin caducidad)\n"
+            f"- Saldo total disponible: {nuevo_saldo} documentos\n"
+            f"- Tu PIN personal de seguridad (4 digitos): {pin}\n\n"
+            f"Introduce este PIN junto a tu correo cada vez que proceses un lote.\n\n"
+            f"Un saludo,\nEquipo Digixando.es"
+        )
+        with smtplib.SMTP_SSL("smtp." + "dondominio.com", 465, timeout=10) as smtp:
+            smtp.login("contacto@digixando.es", email_pass)
+            smtp.send_message(msg)
+        return True
+    except Exception:
+        return False
+
 def _respaldar_y_actualizar_panel():
     CARPETA_BACKUP.mkdir(exist_ok=True)
     hoy = datetime.now().strftime("%Y-%m-%d")
     if ARCHIVO_DB.exists():
         shutil.copy2(ARCHIVO_DB, CARPETA_BACKUP / f"backup_digixando_{hoy}.db")
     generar_panel_html()
+
 def asegurar_gestoria(email: str, nombre: str) -> dict:
     inicializar_db()
     clave = email.strip().lower()
@@ -82,8 +122,11 @@ def asegurar_gestoria(email: str, nombre: str) -> dict:
             pin_nuevo = f"{random.randint(1000, 9999)}"
             conn.execute(
                 """
-                INSERT INTO gestorias (email, nombre, pin, fecha_alta, comprados, consumidos, saldo, ultima_actividad)
-                VALUES (?, ?, ?, ?, 50, 0, 50, ?)
+                INSERT INTO gestorias (
+                    email, nombre, pin, fecha_alta, comprados, consumidos, saldo, ultima_actividad,
+                    software_pref, digitos_pref, raiz_gasto_pref
+                )
+                VALUES (?, ?, ?, ?, 50, 0, 50, ?, 'ContaSOL', 8, '629')
                 """,
                 (clave, nombre_limpio, pin_nuevo, ahora, ahora),
             )
@@ -96,10 +139,10 @@ def asegurar_gestoria(email: str, nombre: str) -> dict:
                     ahora,
                     clave,
                     nombre_limpio,
-                    "Paquete Básico (0 €)",
+                    "Paquete Inicial Cortesía (0 €)",
                     "+50",
                     "0,00 €",
-                    f"Alta cortesía 50 créditos gratis | PIN asignado: {pin_nuevo}",
+                    f"Alta cortesía 50 documentos iniciales | PIN asignado: {pin_nuevo}",
                 ),
             )
             fila = conn.execute("SELECT * FROM gestorias WHERE email = ?", (clave,)).fetchone()
@@ -110,14 +153,55 @@ def asegurar_gestoria(email: str, nombre: str) -> dict:
     if es_nueva:
         _enviar_alerta_admin(
             f"Nueva gestoría registrada: {datos['nombre']}",
-            f"Se ha dado de alta una nueva gestoría con 50 créditos de cortesía:\n\n"
+            f"Se ha dado de alta una nueva gestoría con 50 documentos iniciales de cortesía:\n\n"
             f"- Gestoría: {datos['nombre']}\n"
             f"- Email: {datos['email']}\n"
             f"- PIN asignado: {datos['pin']}\n"
             f"- Fecha: {ahora}\n",
         )
     return datos
+def obtener_preferencias_gestoria(email: str) -> dict:
+    inicializar_db()
+    clave = email.strip().lower()
+    if not clave or "@" not in clave:
+        return {
+            "existe": False,
+            "software_pref": "ContaSOL",
+            "digitos_pref": 8,
+            "raiz_gasto_pref": "629",
+        }
+    with _conectar() as conn:
+        fila = conn.execute(
+            "SELECT software_pref, digitos_pref, raiz_gasto_pref, consumidos FROM gestorias WHERE email = ?",
+            (clave,),
+        ).fetchone()
+    if fila:
+        return {
+            "existe": int(fila["consumidos"] or 0) > 0,
+            "software_pref": fila["software_pref"] or "ContaSOL",
+            "digitos_pref": int(fila["digitos_pref"] or 8),
+            "raiz_gasto_pref": fila["raiz_gasto_pref"] or "629",
+        }
+    return {
+        "existe": False,
+        "software_pref": "ContaSOL",
+        "digitos_pref": 8,
+        "raiz_gasto_pref": "629",
+    }
 
+def guardar_preferencias_gestoria(email: str, nombre: str, software_pref: str, digitos_pref: int, raiz_gasto_pref: str):
+    datos = asegurar_gestoria(email, nombre)
+    with _conectar() as conn:
+        conn.execute(
+            """
+            UPDATE gestorias
+            SET software_pref = ?,
+                digitos_pref = ?,
+                raiz_gasto_pref = ?
+            WHERE email = ?
+            """,
+            (software_pref, int(digitos_pref), raiz_gasto_pref, datos["email"]),
+        )
 
 def verificar_acceso_y_saldo(email: str, nombre: str, pin_ingresado: str = "") -> tuple[bool, str, dict]:
     datos = asegurar_gestoria(email, nombre)
@@ -131,11 +215,9 @@ def verificar_acceso_y_saldo(email: str, nombre: str, pin_ingresado: str = "") -
         )
     return True, "OK", datos
 
-
 def consultar_saldo(email: str, nombre: str) -> int:
     datos = asegurar_gestoria(email, nombre)
     return int(datos["saldo"])
-
 
 def descontar_creditos(
     email: str,
@@ -150,7 +232,7 @@ def descontar_creditos(
     ahora = datetime.now().strftime("%d/%m/%Y %H:%M")
 
     resumen_auditoria = (
-        f"{detalle_lote} | Total: {cantidad} docs ({deducibles} OK / {excluidos} Frenados) | Soft: {software}"
+        f"{detalle_lote} | Total: {cantidad} docs ({deducibles} OK / {excluidos} Frenados) | Ajuste: {software}"
     )
 
     with _conectar() as conn:
@@ -180,16 +262,15 @@ def descontar_creditos(
         _enviar_alerta_admin(
             f"SALDO BAJO ({nuevo_saldo} disp.): {datos['nombre']}",
             f"La gestoría {datos['nombre']} ({datos['email']}) acaba de procesar un lote y tiene saldo bajo:\n\n"
-            f"- Saldo restante: {nuevo_saldo} créditos\n"
+            f"- Saldo restante: {nuevo_saldo} documentos\n"
             f"- Último lote: {resumen_auditoria}\n"
-            f"- PIN del despacho: {datos['pin']}\n\n"
+            f"- PIN de la gestoría: {datos['pin']}\n\n"
             f"Es buen momento para contactarles y ofrecer recarga (150 € o 300 €).",
         )
 
     return nuevo_saldo
 
-
-def registrar_pago(email: str, creditos_sumar: int, importe_str: str, concepto: str):
+def registrar_pago(email: str, creditos_sumar: int, importe_str: str, concepto: str) -> dict:
     datos = asegurar_gestoria(email, email)
     ahora = datetime.now().strftime("%d/%m/%Y %H:%M")
 
@@ -222,7 +303,18 @@ def registrar_pago(email: str, creditos_sumar: int, importe_str: str, concepto: 
         fila = conn.execute("SELECT * FROM gestorias WHERE email = ?", (datos["email"],)).fetchone()
 
     _respaldar_y_actualizar_panel()
-    print(f"\n[OK] Pago registrado para {fila['nombre']}. Nuevo saldo: {fila['saldo']} creditos | PIN: {fila['pin']}")
+    return dict(fila)
+
+def exportar_contabilidad_excel_bytes() -> bytes:
+    inicializar_db()
+    with _conectar() as conn:
+        df_gest = pd.read_sql_query("SELECT * FROM gestorias ORDER BY ultima_actividad DESC", conn)
+        df_hist = pd.read_sql_query("SELECT * FROM historial ORDER BY id DESC", conn)
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+        df_gest.to_excel(writer, sheet_name="01_GESTORIAS_SALDOS", index=False)
+        df_hist.to_excel(writer, sheet_name="02_HISTORIAL_MOVIMIENTOS", index=False)
+    return buf.getvalue()
 
 def generar_panel_html():
     inicializar_db()
@@ -279,28 +371,8 @@ def generar_panel_html():
     ]
     ARCHIVO_HTML.write_text("\n".join(partes), encoding="utf-8")
 
-
 if __name__ == "__main__":
     inicializar_db()
     generar_panel_html()
     if "--solo-panel" in sys.argv:
         sys.exit(0)
-
-    print("=== REGISTRADOR DE PAGOS DIGIXANDO (SQLite) ===")
-    with _conectar() as conn:
-        lista = conn.execute("SELECT * FROM gestorias ORDER BY nombre ASC").fetchall()
-
-    if not lista:
-        print("Aun no hay gestorias en la base de datos. Cuando entre el primer lote se crearan solas.")
-    else:
-        for i, g in enumerate(lista, start=1):
-            print(f"[{i}] {g['nombre']} ({g['email']}) -> Saldo: {g['saldo']} cred. | PIN: {g['pin']}")
-        sel = int(input("\nElige el numero de gestoria que pago: ").strip()) - 1
-        elegida = lista[sel]
-        print("\nPaquete pagado: [1] Paquete Medio (1.000 cred / 150 EUR + IVA)   [2] Paquete Grande (2.500 cred / 300 EUR + IVA)")
-        paq = input("Elige opcion (1 o 2): ").strip()
-        if paq == "1":
-            registrar_pago(elegida["email"], 1000, "150,00 EUR + IVA", "Compra Paquete Medio")
-        elif paq == "2":
-            registrar_pago(elegida["email"], 2500, "300,00 EUR + IVA", "Compra Paquete Grande")
-
