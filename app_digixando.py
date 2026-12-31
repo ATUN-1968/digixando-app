@@ -528,8 +528,6 @@ with st.expander(
             "- **Sage 50 / Holded / Otros:** Importar Excel desde la pestaña `01_RESUMEN_IMPORTABLE`."
         )
 
-        )
-
 archivos_subidos = st.file_uploader(
     "📂 Sube tus facturas, tickets o archivos ZIP del lote (hasta 50 documentos de un golpe)",
     type=["jpg", "jpeg", "png", "webp", "pdf", "zip"],
