@@ -517,7 +517,8 @@ with st.expander(
     with g1:
         st.markdown(
             "**Subida masiva inteligente:**\n"
-            "- Sube **hasta 50 documentos de un golpe** (móvil, PDF o varios tickets juntos en un folio A4).\n"
+            "- Sube **lotes de una sola vez** (PDF, fotos, JPG, PNG, WEBP o ZIP-lote) 📤.\n"
+
             "- Filtra automáticamente resguardos TPV sin IVA, albaranes y facturas >400 € sin NIF."
         )
     with g2:
