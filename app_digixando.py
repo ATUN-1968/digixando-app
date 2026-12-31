@@ -530,7 +530,7 @@ with st.expander(
         )
 
 archivos_subidos = st.file_uploader(
-    "📂 Sube tus facturas, tickets o archivos ZIP del lote (hasta 50 documentos de un golpe)",
+    "📤 Sube lotes de una sola vez (PDF, fotos, JPG, PNG, WEBP o ZIP-lote)",
     type=["jpg", "jpeg", "png", "webp", "pdf", "zip"],
     accept_multiple_files=True,
 )
