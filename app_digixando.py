@@ -143,8 +143,8 @@ st.markdown(
         margin-bottom: 8px;
     }
 
-    /* Botones de descarga directa */
-    div.stDownloadButton > button[kind="primary"] {
+       /* Botones ejecutivos: Verde (Pendiente) -> Azul (Descargar) -> Vino Tinto (Completado) */
+    div.stButton > button[kind="primary"] {
         background: linear-gradient(135deg, #16A34A 0%, #15803D 100%) !important;
         border: none !important;
         color: #FFFFFF !important;
@@ -152,21 +152,36 @@ st.markdown(
         border-radius: 8px !important;
         box-shadow: 0 4px 12px rgba(22, 163, 74, 0.25) !important;
     }
+    div.stButton > button[kind="primary"]:hover {
+        filter: brightness(1.06);
+    }
+    div.stButton > button[kind="secondary"] {
+        background: linear-gradient(135deg, #881337 0%, #9F1239 100%) !important;
+        border: none !important;
+        color: #FFFFFF !important;
+        font-weight: 700 !important;
+        border-radius: 8px !important;
+    }
+    div.stDownloadButton > button[kind="primary"] {
+        background: linear-gradient(135deg, #0284C7 0%, #0369A1 100%) !important;
+        border: none !important;
+        color: #FFFFFF !important;
+        font-weight: 700 !important;
+        border-radius: 8px !important;
+        box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25) !important;
+    }
     div.stDownloadButton > button[kind="primary"]:hover {
         filter: brightness(1.06);
     }
     div.stDownloadButton > button[kind="secondary"] {
-        background: #0F172A !important;
-        border: 1px solid #334155 !important;
-        color: #E2E8F0 !important;
-        font-weight: 600 !important;
+        background: linear-gradient(135deg, #881337 0%, #9F1239 100%) !important;
+        border: none !important;
+        color: #FFFFFF !important;
+        font-weight: 700 !important;
         border-radius: 8px !important;
     }
-    div.stDownloadButton > button[kind="secondary"]:hover {
-        border-color: #38BDF8 !important;
-        color: #FFFFFF !important;
-    }
     </style>
+
     """,
     unsafe_allow_html=True,
 )
@@ -536,7 +551,32 @@ archivos_subidos = st.file_uploader(
     accept_multiple_files=True,
 )
 
-if st.button("🚀 Procesar Lote y Generar Enlace Contable", type="primary", use_container_width=True):
+huella_actual = ""
+if archivos_subidos:
+    huella_actual = hashlib.sha256(
+        (
+            email_gestoria
+            + nif_cliente
+            + software_ui
+            + str(digitos_pc)
+            + raiz_gasto
+            + "".join(f.name + str(f.size) for f in archivos_subidos)
+        ).encode()
+    ).hexdigest()
+
+lote_ya_procesado = bool(
+    huella_actual
+    and st.session_state.get("ultima_huella") == huella_actual
+    and "resultado_digixando" in st.session_state
+)
+
+if st.button(
+    "✅ Lote Procesado — Sube nuevos archivos para continuar"
+    if lote_ya_procesado
+    else "🚀 Procesar Lote y Generar Enlace Contable",
+    type="secondary" if lote_ya_procesado else "primary",
+    use_container_width=True,
+):
     if not email_gestoria or "@" not in email_gestoria:
         st.error("Introduce un Email de la Gestoría válido en la barra lateral para activar o consultar tus documentos.")
         st.stop()
@@ -550,18 +590,11 @@ if st.button("🚀 Procesar Lote y Generar Enlace Contable", type="primary", use
         st.warning("Sube al menos una imagen, PDF o archivo ZIP para procesar.")
         st.stop()
 
-    huella_lote = hashlib.sha256(
-        (
-            email_gestoria
-            + nif_cliente
-            + software_ui
-            + str(digitos_pc)
-            + raiz_gasto
-            + "".join(f.name + str(f.size) for f in archivos_subidos)
-        ).encode()
-    ).hexdigest()
+    huella_lote = huella_actual
 
-    if st.session_state.get("ultima_huella") == huella_lote and "resultado_digixando" in st.session_state:
+    if lote_ya_procesado:
+        st.warning("ℹ️ Este lote ya fue procesado hace un momento (no se han vuelto a descontar documentos). Usa los botones de descarga de abajo.")
+
         st.warning("ℹ️ Este lote ya fue procesado hace un momento (no se han vuelto a descontar documentos). Usa los botones de descarga de abajo.")
     else:
         acceso_ok, msg_acceso, datos_gest = verificar_acceso_y_saldo(
@@ -778,57 +811,76 @@ if "resultado_digixando" in st.session_state:
             f"📧 Hemos enviado también una copia de estos archivos directos a su correo ({res['email_destino']}) para su archivo."
         )
 
-    st.subheader("📥 Descarga directa de archivos (Clic instantáneo sin recargas)")
+        st.subheader("📥 Descarga directa de archivos")
+    if "descargados_lote" not in st.session_state:
+        st.session_state["descargados_lote"] = set()
+
+    def _marcar_descargado(clave_btn: str):
+        st.session_state["descargados_lote"].add(clave_btn)
 
     nativos = res.get("nativos", {})
     if nativos:
         cols_nat = st.columns(len(nativos))
         for idx_n, (nom_nat, bytes_nat) in enumerate(nativos.items()):
+            k_nat = f"nat_{meta['id_lote']}_{nom_nat}"
+            ya_bajo = k_nat in st.session_state["descargados_lote"]
             with cols_nat[idx_n]:
                 st.download_button(
-                    label=f"✅ Descargar {nom_nat}",
+                    label=f"✔️ Descargado: {nom_nat}" if ya_bajo else f"📥 Descargar {nom_nat}",
                     data=bytes_nat,
                     file_name=nom_nat,
-                    type="primary",
-                    key=f"btn_nat_{nom_nat}",
-                    on_click="ignore",
+                    type="secondary" if ya_bajo else "primary",
+                    key=f"btn_{k_nat}",
+                    on_click=_marcar_descargado,
+                    args=(k_nat,),
                     use_container_width=True,
                 )
 
+    k_pdf = f"pdf_{meta['id_lote']}"
+    k_xls = f"xls_{meta['id_lote']}"
+    k_zip = f"zip_{meta['id_lote']}"
+
     col_d1, col_d2, col_d3 = st.columns(3)
     with col_d1:
+        ya_pdf = k_pdf in st.session_state["descargados_lote"]
         st.download_button(
-            label="✅ Descargar Informe PDF",
+            label="✔️ Informe PDF Descargado" if ya_pdf else "📥 Descargar Informe PDF",
             data=res["pdf_bytes"],
             file_name=res["pdf_name"],
             mime="application/pdf",
-            type="primary",
-            key="dl_pdf",
-            on_click="ignore",
+            type="secondary" if ya_pdf else "primary",
+            key=f"btn_{k_pdf}",
+            on_click=_marcar_descargado,
+            args=(k_pdf,),
             use_container_width=True,
         )
     with col_d2:
+        ya_xls = k_xls in st.session_state["descargados_lote"]
         st.download_button(
-            label="✅ Descargar Hoja Control LIVA",
+            label="✔️ Control LIVA Descargado" if ya_xls else "📥 Descargar Hoja Control LIVA",
             data=res["excel_bytes"],
             file_name=res["excel_name"],
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            type="primary",
-            key="dl_xls",
-            on_click="ignore",
+            type="secondary" if ya_xls else "primary",
+            key=f"btn_{k_xls}",
+            on_click=_marcar_descargado,
+            args=(k_xls,),
             use_container_width=True,
         )
     with col_d3:
+        ya_zip = k_zip in st.session_state["descargados_lote"]
         st.download_button(
-            label="📦 Copia archivada (.ZIP)",
+            label="✔️ Copia .ZIP Descargada" if ya_zip else "📦 Copia archivada (.ZIP)",
             data=res["zip_bytes"],
             file_name=res["zip_name"],
             mime="application/zip",
-            type="secondary",
-            key="dl_zip",
-            on_click="ignore",
+            type="secondary" if ya_zip else "primary",
+            key=f"btn_{k_zip}",
+            on_click=_marcar_descargado,
+            args=(k_zip,),
             use_container_width=True,
         )
+
 
     st.divider()
     k1, k2, k3, k4 = st.columns(4)
