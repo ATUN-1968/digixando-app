@@ -24,8 +24,7 @@ except Exception:
     API_KEY = claves.get("OPENROUTER_API_KEY", "")
 
 client = OpenAI(
-    base_url="https://openrouter.ai/api/v1",
-
+    base_url="https://openrouter.ai",
     api_key=API_KEY,
     default_headers={
         "HTTP-Referer": "https://digixando.es",
@@ -34,6 +33,14 @@ client = OpenAI(
 )
 
 MODELO_OPENROUTER = "google/gemini-3.1-flash-lite"
+
+def formatear_cuenta_pgc(raiz: str, num_digitos: int) -> str:
+    """Construye una subcuenta PGC exacta de 7 a 12 dígitos."""
+    digitos = max(7, min(12, int(num_digitos or 8)))
+    raiz_limpia = "".join(c for c in str(raiz) if c.isdigit()) or "629"
+    if len(raiz_limpia) >= digitos:
+        return raiz_limpia[:digitos]
+    return raiz_limpia.ljust(digitos, "0")
 
 class TicketExtraido(BaseModel):
     fecha: str = Field(description="Fecha del documento en formato DD/MM/AAAA")
@@ -75,7 +82,6 @@ def deducir_trimestre_lote(registros: list[dict]) -> str:
     return f"{q_actual}T {ahora.year}"
 
 def comprimir_imagen_bytes(img_bytes: bytes, max_lado: int = 2400, calidad: int = 90) -> tuple[bytes, str]:
-    """Reduce el peso manteniendo alta nitidez para hojas A4 con varios tickets pequeños."""
     try:
         with Image.open(io.BytesIO(img_bytes)) as img:
             if img.mode in ("RGBA", "P"):
@@ -110,7 +116,6 @@ def obtener_imagenes_de_carpeta(carpeta: Path) -> list[tuple[str, bytes | str, s
                     img_comp, mime_comp = comprimir_imagen_bytes(pix.tobytes("png"))
                     archivos_procesables.append((f"{ruta.name}_p{num_pag}", img_comp, mime_comp))
     return archivos_procesables
-
 def _llamar_api_documento(elemento: tuple[int, tuple[str, bytes | str, str]], prompt: str) -> tuple[int, str, list[dict]]:
     idx_img, (nombre_archivo, contenido, mime) = elemento
     print(f"Analizando {nombre_archivo} con OpenRouter...", flush=True)
@@ -149,6 +154,7 @@ def _llamar_api_documento(elemento: tuple[int, tuple[str, bytes | str, str]], pr
                 time.sleep(1.5)
                 continue
     return idx_img, nombre_archivo, []
+
 def analizar_lote(carpeta: Path, nif_cliente_esperado: str) -> list[dict]:
     imagenes = obtener_imagenes_de_carpeta(carpeta)
     print(f"Encontradas {len(imagenes)} imagenes/paginas para procesar en paralelo (12 hilos)...")
@@ -229,11 +235,13 @@ def analizar_lote(carpeta: Path, nif_cliente_esperado: str) -> list[dict]:
             else:
                 importes_en_esta_imagen[clave_importe] = f"DOC_{contador:03d}"
 
+            nif_limpio = "".join(c for c in str(t.get("nif_emisor") or "") if c.isalnum()).upper()
+
             registros_brutos.append({
                 "id_doc": f"DOC_{contador:03d}",
                 "fecha": t["fecha"],
                 "proveedor": t["proveedor"],
-                "nif_emisor": t["nif_emisor"],
+                "nif_emisor": nif_limpio,
                 "numero_doc": t["numero_doc"],
                 "base_imponible": round(t["base_imponible"], 2),
                 "tipo_iva": t["tipo_iva_principal"],
@@ -247,8 +255,7 @@ def analizar_lote(carpeta: Path, nif_cliente_esperado: str) -> list[dict]:
             contador += 1
 
     return registros_brutos
-    
-def formatear_hoja_importable(ws, col_base: str = None, col_iva: str = None, col_total: str = None):
+def formatear_hoja_importable(ws, cols_numericas: list[str]):
     fill_header = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
     font_header = Font(color="FFFFFF", bold=True, size=10)
 
@@ -268,12 +275,13 @@ def formatear_hoja_importable(ws, col_base: str = None, col_iva: str = None, col
         ws.column_dimensions[col_letter].width = max_len + 4
 
     ultima_fila = ws.max_row
-    for col_letra in [col_base, col_iva, col_total]:
+    for col_letra in cols_numericas:
         if col_letra and ultima_fila > 1:
             for fila_idx in range(2, ultima_fila + 1):
                 c_num = ws[f"{col_letra}{fila_idx}"]
-                c_num.alignment = Alignment(horizontal="center")
+                c_num.alignment = Alignment(horizontal="right")
                 c_num.number_format = "#,##0.00"
+
 def construir_hoja_control_revision(ws, registros: list[dict], meta: dict):
     fill_banner = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
     fill_subbanner = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
@@ -295,6 +303,8 @@ def construir_hoja_control_revision(ws, registros: list[dict], meta: dict):
     thin_side = Side(style="thin", color="CBD5E1")
     border_cell = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
 
+    cfg_txt = meta.get("config_contable", f"{meta.get('software', 'ContaSOL')} · {meta.get('digitos', 8)} dígitos")
+
     ws.merge_cells("A1:L1")
     ws["A1"] = "DIGIXANDO.ES | CONTROL DE REVISIÓN FISCAL LIVA / IRPF"
     ws["A1"].fill = fill_banner
@@ -303,7 +313,10 @@ def construir_hoja_control_revision(ws, registros: list[dict], meta: dict):
     ws.row_dimensions[1].height = 28
 
     ws.merge_cells("A2:L2")
-    ws["A2"] = f"Cliente: {meta['cliente'].upper()} (NIF: {meta['nif']})  |  Periodo: {meta['trimestre']}  |  ID: {meta['id_lote']}  |  Procesado: {meta['fecha_procesado']}"
+    ws["A2"] = (
+        f"Cliente: {meta['cliente'].upper()} (NIF: {meta['nif']})  |  Periodo: {meta['trimestre']}  |  "
+        f"Ajuste aplicado: {cfg_txt}  |  ID: {meta['id_lote']}"
+    )
     ws["A2"].fill = fill_subbanner
     ws["A2"].font = font_subbanner
     ws["A2"].alignment = Alignment(horizontal="left", vertical="center", indent=1)
@@ -406,7 +419,7 @@ def construir_hoja_control_revision(ws, registros: list[dict], meta: dict):
 
     fila_firma_tit = fila_resumen + 2
     ws.merge_cells(start_row=fila_firma_tit, start_column=1, end_row=fila_firma_tit, end_column=5)
-    ws.cell(row=fila_firma_tit, column=1, value="FIRMA REVISOR INTERNO (GESTORÍA / DESPACHO)").font = font_bold
+    ws.cell(row=fila_firma_tit, column=1, value="FIRMA REVISOR INTERNO (GESTORÍA)").font = font_bold
 
     ws.merge_cells(start_row=fila_firma_tit, start_column=7, end_row=fila_firma_tit, end_column=12)
     ws.cell(row=fila_firma_tit, column=7, value="FIRMA CONFORME TITULAR / CLIENTE (ACEPTACIÓN DE DEDUCIBLES, REVISIÓN Y RECHAZADOS LIVA)").font = font_bold
@@ -442,11 +455,19 @@ def _generar_paquete_contasol(deducibles: list[dict], carpeta_destino: Path, met
     carpeta_contasol.mkdir(parents=True, exist_ok=True)
     filas_apu, filas_ivs = [], []
 
+    num_digitos = int(meta.get("digitos", 8))
+    raiz_gasto = str(meta.get("raiz_gasto", "629"))
+
+    cta_acreedor = formatear_cuenta_pgc("410", num_digitos)
+    cta_gasto = formatear_cuenta_pgc(raiz_gasto, num_digitos)
+    cta_iva = formatear_cuenta_pgc("472", num_digitos)
+    cta_irpf = formatear_cuenta_pgc("4751", num_digitos)
+
     for idx, r in enumerate(deducibles, start=1):
         fecha = r["fecha"]
-        num_fra = limpiar_txt(str(r.get("numero_doc") or f"S/N-{idx}"))[:20]
-        prov = limpiar_txt(str(r.get("proveedor") or "PROVEEDOR VARIOS"))[:30]
-        nif_prov = limpiar_txt(str(r.get("nif_emisor") or "")).upper()[:15]
+        num_fra = limpiar_txt(str(r.get("numero_doc") or f"S/N-{idx}")).replace("\n", " ").replace("\r", "")[:20]
+        prov = limpiar_txt(str(r.get("proveedor") or "PROVEEDOR VARIOS")).replace("\n", " ").replace("\r", "")[:30]
+        nif_prov = "".join(c for c in str(r.get("nif_emisor") or "") if c.isalnum()).upper()[:15]
         concepto = f"Fra. {num_fra} {prov}"[:40]
 
         base = round(float(r["base_imponible"]), 2)
@@ -456,20 +477,20 @@ def _generar_paquete_contasol(deducibles: list[dict], carpeta_destino: Path, met
         cuota_irpf = round(float(r.get("cuota_irpf") or 0.0), 2)
         total = round(float(r["total"]), 2)
 
-        filas_apu.append([1, fecha, 0, 1, "4100000", 0, concepto, num_fra, 0.0, total, "E", 0, "S", idx, 0, 0, ""])
-        filas_apu.append([1, fecha, 0, 2, "6290000", 0, concepto, num_fra, base, 0.0, "E", 0, "", 0, 0, 0, ""])
+        filas_apu.append([1, fecha, 0, 1, cta_acreedor, 0, concepto, num_fra, 0.0, total, "E", 0, "S", idx, 0, 0, ""])
+        filas_apu.append([1, fecha, 0, 2, cta_gasto, 0, concepto, num_fra, base, 0.0, "E", 0, "", 0, 0, 0, ""])
         orden = 3
         if cuota_iva > 0:
-            filas_apu.append([1, fecha, 0, orden, "4720000", 0, concepto, num_fra, cuota_iva, 0.0, "E", 0, "", 0, 0, 0, ""])
+            filas_apu.append([1, fecha, 0, orden, cta_iva, 0, concepto, num_fra, cuota_iva, 0.0, "E", 0, "", 0, 0, 0, ""])
             orden += 1
         if cuota_irpf > 0:
-            filas_apu.append([1, fecha, 0, orden, "4751000", 0, concepto, num_fra, 0.0, cuota_irpf, "E", 0, "", 0, 0, 0, ""])
+            filas_apu.append([1, fecha, 0, orden, cta_irpf, 0, concepto, num_fra, 0.0, cuota_irpf, "E", 0, "", 0, 0, 0, ""])
 
         filas_ivs.append([
-            idx, fecha, fecha, "4100000", prov, nif_prov, num_fra,
+            idx, fecha, fecha, cta_acreedor, prov, nif_prov, num_fra,
             "I", 1, base, pct_iva, cuota_iva, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
             total, pct_irpf, cuota_irpf, 1 if cuota_irpf > 0 else 0,
-            "6290000", "4720000", "4751000" if cuota_irpf > 0 else "", 1, 0, ""
+            cta_gasto, cta_iva, cta_irpf if cuota_irpf > 0 else "", 1, 0, ""
         ])
 
     cols_apu = [
@@ -488,29 +509,50 @@ def _generar_paquete_contasol(deducibles: list[dict], carpeta_destino: Path, met
 
     ruta_apu = carpeta_contasol / "APU.xlsx"
     ruta_ivs = carpeta_contasol / "IVS.xlsx"
-    pd.DataFrame(filas_apu, columns=cols_apu).to_excel(ruta_apu, index=False)
-    pd.DataFrame(filas_ivs, columns=cols_ivs).to_excel(ruta_ivs, index=False)
+
+    with pd.ExcelWriter(ruta_apu, engine="openpyxl") as w_apu:
+        df_apu = pd.DataFrame(filas_apu, columns=cols_apu)
+        df_apu.to_excel(w_apu, sheet_name="APU", index=False)
+        if not df_apu.empty:
+            formatear_hoja_importable(w_apu.sheets["APU"], ["I", "J"])
+
+    with pd.ExcelWriter(ruta_ivs, engine="openpyxl") as w_ivs:
+        df_ivs = pd.DataFrame(filas_ivs, columns=cols_ivs)
+        df_ivs.to_excel(w_ivs, sheet_name="IVS", index=False)
+        if not df_ivs.empty:
+            formatear_hoja_importable(w_ivs.sheets["IVS"], ["J", "L", "S", "U"])
+
     return [ruta_apu, ruta_ivs]
 
 def _fmt_a3(valor: float) -> str:
     signo = "+" if valor >= 0 else "-"
     return f"{signo}{abs(valor):013.2f}"
 
-def _generar_suenlace_a3(deducibles: list[dict], carpeta_destino: Path, meta: dict, cod_empresa: str = "00001") -> Path:
+def _generar_suenlace_a3(deducibles: list[dict], carpeta_destino: Path, meta: dict) -> Path:
     carpeta_a3 = carpeta_destino / f"IMPORTAR_A3_{meta['id_lote']}"
     carpeta_a3.mkdir(parents=True, exist_ok=True)
     ruta_dat = carpeta_a3 / "SUENLACE.DAT"
 
-    lineas_256 = []
+    num_digitos = int(meta.get("digitos", 8))
+    raiz_gasto = str(meta.get("raiz_gasto", "629"))
+    cod_empresa = "".join(c for c in str(meta.get("cod_empresa_a3") or "00001") if c.isdigit()) or "00001"
     emp = cod_empresa.zfill(5)[:5]
+
+    cta_acreedor_12 = formatear_cuenta_pgc("410", num_digitos).ljust(12)
+    cta_gasto_12 = formatear_cuenta_pgc(raiz_gasto, num_digitos).ljust(12)
+    cta_iva_12 = formatear_cuenta_pgc("472", num_digitos).ljust(12)
+    cta_irpf_12 = formatear_cuenta_pgc("4751", num_digitos).ljust(12)
+
+    lineas_256 = []
 
     for idx, r in enumerate(deducibles, start=1):
         dt = parsear_fecha_segura(r["fecha"])
         f_a3 = dt.strftime("%Y%m%d") if dt else datetime.now().strftime("%Y%m%d")
-        num_fra = limpiar_txt(str(r.get("numero_doc") or f"SN{idx}"))[:10].ljust(10)
-        prov = limpiar_txt(str(r.get("proveedor") or "PROVEEDOR VARIOS"))[:30].ljust(30)
-        prov_40 = limpiar_txt(str(r.get("proveedor") or "PROVEEDOR VARIOS"))[:40].ljust(40)
-        nif_prov = limpiar_txt(str(r.get("nif_emisor") or "")).upper()[:14].ljust(14)
+        num_fra = limpiar_txt(str(r.get("numero_doc") or f"SN{idx}")).replace("\n", " ").replace("\r", "")[:10].ljust(10)
+        prov_clean = limpiar_txt(str(r.get("proveedor") or "PROVEEDOR VARIOS")).replace("\n", " ").replace("\r", "")
+        prov = prov_clean[:30].ljust(30)
+        prov_40 = prov_clean[:40].ljust(40)
+        nif_prov = "".join(c for c in str(r.get("nif_emisor") or "") if c.isalnum()).upper()[:14].ljust(14)
         desc = f"Fra. {num_fra.strip()} {prov.strip()}"[:30].ljust(30)
 
         base = round(float(r["base_imponible"]), 2)
@@ -521,27 +563,36 @@ def _generar_suenlace_a3(deducibles: list[dict], carpeta_destino: Path, meta: di
         total = round(float(r["total"]), 2)
 
         reg1 = (
-            "4" + emp + f_a3 + "1" + "41000000    " + prov + "2" + num_fra +
+            "4" + emp + f_a3 + "1" + cta_acreedor_12 + prov + "2" + num_fra +
             "I" + desc + _fmt_a3(total) + (" " * 62) + nif_prov + prov_40 +
             (" " * 7) + f_a3 + f_a3 + "E" + "N"
         )
         reg9 = (
-            "4" + emp + f_a3 + "9" + "62900000    " + "GASTOS EXPLOTACION            " +
+            "4" + emp + f_a3 + "9" + cta_gasto_12 + "GASTOS EXPLOTACION            " +
             "C" + num_fra + "U" + desc + "01" + _fmt_a3(base) + f"{pct_iva:05.2f}" +
             _fmt_a3(cuota_iva) + "00.00" + _fmt_a3(0.0) + f"{pct_irpf:05.2f}" +
             _fmt_a3(cuota_irpf) + ("05" if cuota_irpf > 0 else "00") +
-            ("S" if cuota_iva > 0 else "N") + (" " * 16) + "47200000    " +
-            (" " * 12) + ("47510000    " if cuota_irpf > 0 else (" " * 12)) +
+            ("S" if cuota_iva > 0 else "N") + (" " * 16) + cta_iva_12 +
+            (" " * 12) + (cta_irpf_12 if cuota_irpf > 0 else (" " * 12)) +
             (" " * 25) + "E" + "N"
         )
         lineas_256.extend([reg1, reg9])
 
     contenido = "\r\n".join(lineas_256) + ("\r\n" if lineas_256 else "")
-    ruta_dat.write_bytes(contenido.encode("latin-1", errors="replace"))
+    ruta_dat.write_bytes(contenido.encode("cp1252", errors="replace"))
     return ruta_dat
+
 def generar_excel_contable(registros: list[dict], software: str, ruta_salida: Path, meta: dict) -> list[Path]:
     deducibles = [r for r in registros if r["estado_fiscal"] == "DEDUCIBLE"]
     archivos_extra = []
+
+    num_digitos = int(meta.get("digitos", 8))
+    raiz_gasto = str(meta.get("raiz_gasto", "629"))
+
+    cta_acreedor = formatear_cuenta_pgc("410", num_digitos)
+    cta_gasto = formatear_cuenta_pgc(raiz_gasto, num_digitos)
+    cta_iva = formatear_cuenta_pgc("472", num_digitos)
+    cta_irpf = formatear_cuenta_pgc("4751", num_digitos)
 
     if software == "ContaSOL":
         archivos_extra.extend(_generar_paquete_contasol(deducibles, ruta_salida.parent, meta))
@@ -551,6 +602,7 @@ def generar_excel_contable(registros: list[dict], software: str, ruta_salida: Pa
     with pd.ExcelWriter(ruta_salida, engine="openpyxl") as writer:
         filas_asientos = []
         for idx, r in enumerate(deducibles, start=1):
+            cuota_irpf = round(float(r.get("cuota_irpf") or 0.0), 2)
             filas_asientos.append({
                 "N°": idx,
                 "ID_DOC": r["id_doc"],
@@ -558,63 +610,24 @@ def generar_excel_contable(registros: list[dict], software: str, ruta_salida: Pa
                 "NIF_PROVEEDOR": r["nif_emisor"],
                 "PROVEEDOR": r["proveedor"],
                 "NUM_FACTURA": r["numero_doc"],
-                "CUENTA_GASTO": "6290000",
+                "CUENTA_ACREEDOR": cta_acreedor,
+                "CUENTA_GASTO": cta_gasto,
+                "CUENTA_IVA": cta_iva,
+                "CUENTA_RETENCION": cta_irpf if cuota_irpf > 0 else "",
                 "BASE_IMPONIBLE": r["base_imponible"],
                 "PCT_IVA": r["tipo_iva"],
                 "CUOTA_IVA": r["cuota_iva"],
-                "RETENCION_IRPF": r.get("cuota_irpf", 0.0),
+                "RETENCION_IRPF": cuota_irpf,
                 "TOTAL_FACTURA": r["total"]
             })
 
         df_ok = pd.DataFrame(filas_asientos)
         df_ok.to_excel(writer, sheet_name="01_RESUMEN_IMPORTABLE", index=False)
         if not df_ok.empty:
-            formatear_hoja_importable(writer.sheets["01_RESUMEN_IMPORTABLE"], "H", "J", "L")
+            formatear_hoja_importable(writer.sheets["01_RESUMEN_IMPORTABLE"], ["K", "M", "N", "O"])
 
         ws_control = writer.book.create_sheet(title="02_CONTROL_REVISION")
         construir_hoja_control_revision(ws_control, registros, meta)
 
     return archivos_extra
-
-if __name__ == "__main__":
-    print("=== DIGIXANDO - PROCESADOR DE LOTES PARA GESTORIA ===")
-    ruta_lote = Path(input("Ruta de la carpeta con fotos/PDFs (escribe . para esta carpeta): ").strip().strip('"'))
-    despacho = input("Nombre de la Gestoria: ").strip()
-    cliente = input("Nombre del Autonomo / Empresa: ").strip()
-    nif = input("NIF del Autonomo / Empresa: ").strip().upper()
-
-    print("\nSoftware destino: [1] ContaSOL  [2] a3asesor Eco  [3] Sage 50  [4] Excel Universal")
-    op = input("Elige opcion (1-4): ").strip()
-    mapa_soft = {"1": "ContaSOL", "2": "a3asesor", "3": "Sage", "4": "Universal"}
-    software = mapa_soft.get(op, "Universal")
-
-    ahora = datetime.now()
-    id_lote = ahora.strftime("%Y%m%d-%H%M")
-    fecha_procesado = ahora.strftime("%d/%m/%Y")
-
-    registros = analizar_lote(ruta_lote, nif)
-    trimestre_auto = deducir_trimestre_lote(registros)
-
-    slug = limpiar_txt(cliente).replace(" ", "_")
-    archivo_excel = ruta_lote / f"Control_LIVA_{software}_{slug}_{trimestre_auto.replace(' ', '')}.xlsx"
-    archivo_pdf = ruta_lote / f"Informe_Revision_LIVA_{slug}_{trimestre_auto.replace(' ', '')}.pdf"
-
-    meta = {
-        "despacho": despacho,
-        "cliente": cliente,
-        "nif": nif,
-        "trimestre": trimestre_auto,
-        "id_lote": id_lote,
-        "fecha_procesado": fecha_procesado
-    }
-    nativos = generar_excel_contable(registros, software, archivo_excel, meta)
-
-    pdf_bytes = crear_pdf_revision_gestoria(meta, registros)
-    archivo_pdf.write_bytes(pdf_bytes)
-
-    print(f"\nPROCESO COMPLETADO ({len(registros)} documentos unicos | Periodo: {trimestre_auto} | ID: {id_lote}):")
-    for nf in nativos:
-        print(f"   Fichero nativo {software}: {nf}")
-    print(f"   Excel Control LIVA: {archivo_excel}")
-    print(f"   Informe PDF Firma:  {archivo_pdf}")
 
