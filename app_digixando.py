@@ -143,17 +143,17 @@ st.markdown(
         margin-bottom: 8px;
     }
 
-       /* Botones ejecutivos: Verde (Pendiente) -> Azul (Descargar) -> Vino Tinto (Completado) */
+          /* Paleta Ejecutiva: Azules + Violeta (.ZIP) -> Vino Tinto al hacer clic */
     div.stButton > button[kind="primary"] {
-        background: linear-gradient(135deg, #16A34A 0%, #15803D 100%) !important;
+        background: linear-gradient(135deg, #1D4ED8 0%, #1E40AF 100%) !important;
         border: none !important;
         color: #FFFFFF !important;
         font-weight: 700 !important;
         border-radius: 8px !important;
-        box-shadow: 0 4px 12px rgba(22, 163, 74, 0.25) !important;
+        box-shadow: 0 4px 12px rgba(29, 78, 216, 0.25) !important;
     }
     div.stButton > button[kind="primary"]:hover {
-        filter: brightness(1.06);
+        filter: brightness(1.08);
     }
     div.stButton > button[kind="secondary"] {
         background: linear-gradient(135deg, #881337 0%, #9F1239 100%) !important;
@@ -162,6 +162,18 @@ st.markdown(
         font-weight: 700 !important;
         border-radius: 8px !important;
     }
+    /* Boton Ajustar programa del sidebar en Azul suave */
+    section[data-testid="stSidebar"] div.stButton > button[kind="secondary"] {
+        background: #EFF6FF !important;
+        border: 1px solid #93C5FD !important;
+        color: #1D4ED8 !important;
+        font-weight: 600 !important;
+    }
+    section[data-testid="stSidebar"] div.stButton > button[kind="secondary"]:hover {
+        background: #DBEAFE !important;
+        border-color: #3B82F6 !important;
+    }
+    /* Botones de descarga individual en Azul acero uniforme */
     div.stDownloadButton > button[kind="primary"] {
         background: linear-gradient(135deg, #0284C7 0%, #0369A1 100%) !important;
         border: none !important;
@@ -173,6 +185,12 @@ st.markdown(
     div.stDownloadButton > button[kind="primary"]:hover {
         filter: brightness(1.06);
     }
+    /* Boton resumen ZIP en Violeta fuerte antes de descargar */
+    .zip-violeta div.stDownloadButton > button[kind="primary"] {
+        background: linear-gradient(135deg, #6D28D9 0%, #5B21B6 100%) !important;
+        box-shadow: 0 4px 12px rgba(109, 40, 217, 0.28) !important;
+    }
+    /* Cualquier descarga ya pulsada pasa a Vino Tinto */
     div.stDownloadButton > button[kind="secondary"] {
         background: linear-gradient(135deg, #881337 0%, #9F1239 100%) !important;
         border: none !important;
@@ -181,6 +199,7 @@ st.markdown(
         border-radius: 8px !important;
     }
     </style>
+
 
     """,
     unsafe_allow_html=True,
@@ -571,9 +590,7 @@ lote_ya_procesado = bool(
 )
 
 if st.button(
-    "✅ Lote Procesado — Sube nuevos archivos para continuar"
-    if lote_ya_procesado
-    else "🚀 Procesar Lote y Generar Enlace Contable",
+    "✅ Lote Procesado" if lote_ya_procesado else "🚀 Procesar Lote",
     type="secondary" if lote_ya_procesado else "primary",
     use_container_width=True,
 ):
@@ -595,7 +612,6 @@ if st.button(
     if lote_ya_procesado:
         st.warning("ℹ️ Este lote ya fue procesado hace un momento (no se han vuelto a descontar documentos). Usa los botones de descarga de abajo.")
 
-        st.warning("ℹ️ Este lote ya fue procesado hace un momento (no se han vuelto a descontar documentos). Usa los botones de descarga de abajo.")
     else:
         acceso_ok, msg_acceso, datos_gest = verificar_acceso_y_saldo(
             email_gestoria,
@@ -869,8 +885,10 @@ if "resultado_digixando" in st.session_state:
         )
     with col_d3:
         ya_zip = k_zip in st.session_state["descargados_lote"]
+        if not ya_zip:
+            st.markdown('<div class="zip-violeta">', unsafe_allow_html=True)
         st.download_button(
-            label="✔️ Copia .ZIP Descargada" if ya_zip else "📦 Copia archivada (.ZIP)",
+            label="✔️ .ZIP Descargado" if ya_zip else "📦 Descargar Todo (.ZIP)",
             data=res["zip_bytes"],
             file_name=res["zip_name"],
             mime="application/zip",
@@ -880,7 +898,8 @@ if "resultado_digixando" in st.session_state:
             args=(k_zip,),
             use_container_width=True,
         )
-
+        if not ya_zip:
+            st.markdown("</div>", unsafe_allow_html=True)
 
     st.divider()
     k1, k2, k3, k4 = st.columns(4)
