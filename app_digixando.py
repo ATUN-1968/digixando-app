@@ -155,8 +155,8 @@ st.markdown(
     div.stButton > button[kind="primary"]:hover {
         filter: brightness(1.08);
     }
-    div.stButton > button[kind="secondary"] {
-        background: linear-gradient(135deg, #881337 0%, #9F1239 100%) !important;
+       div.stButton > button[kind="secondary"] {
+        background: linear-gradient(135deg, #9D4E63 0%, #833B4E 100%) !important;
         border: none !important;
         color: #FFFFFF !important;
         font-weight: 700 !important;
@@ -185,14 +185,14 @@ st.markdown(
     div.stDownloadButton > button[kind="primary"]:hover {
         filter: brightness(1.06);
     }
-    /* Boton resumen ZIP en Violeta fuerte antes de descargar */
-    .zip-violeta div.stDownloadButton > button[kind="primary"] {
-        background: linear-gradient(135deg, #6D28D9 0%, #5B21B6 100%) !important;
-        box-shadow: 0 4px 12px rgba(109, 40, 217, 0.28) !important;
+    /* Boton resumen ZIP (tercera columna de descargas) en Morado oscuro ejecutivo */
+    div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(3) div.stDownloadButton > button[kind="primary"] {
+        background: linear-gradient(135deg, #4C1D95 0%, #3B0764 100%) !important;
+        box-shadow: 0 4px 12px rgba(76, 29, 149, 0.28) !important;
     }
-    /* Cualquier descarga ya pulsada pasa a Vino Tinto */
+    /* Cualquier descarga ya pulsada pasa a Vino Tinto suave */
     div.stDownloadButton > button[kind="secondary"] {
-        background: linear-gradient(135deg, #881337 0%, #9F1239 100%) !important;
+        background: linear-gradient(135deg, #9D4E63 0%, #833B4E 100%) !important;
         border: none !important;
         color: #FFFFFF !important;
         font-weight: 700 !important;
@@ -806,7 +806,7 @@ if st.button(
                     "zip_name": zip_nombre,
                     "nuevo_saldo": nuevo_saldo,
                 }
-
+                st.rerun()
 if "resultado_digixando" in st.session_state:
     res = st.session_state["resultado_digixando"]
     registros = res["registros"]
@@ -885,8 +885,7 @@ if "resultado_digixando" in st.session_state:
         )
     with col_d3:
         ya_zip = k_zip in st.session_state["descargados_lote"]
-        if not ya_zip:
-            st.markdown('<div class="zip-violeta">', unsafe_allow_html=True)
+       
         st.download_button(
             label="✔️ .ZIP Descargado" if ya_zip else "📦 Descargar Todo (.ZIP)",
             data=res["zip_bytes"],
@@ -898,9 +897,7 @@ if "resultado_digixando" in st.session_state:
             args=(k_zip,),
             use_container_width=True,
         )
-        if not ya_zip:
-            st.markdown("</div>", unsafe_allow_html=True)
-
+    
     st.divider()
     k1, k2, k3, k4 = st.columns(4)
     k1.metric("Documentos Leídos", f"{len(registros)} docs")
