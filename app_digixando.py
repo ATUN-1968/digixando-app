@@ -200,12 +200,12 @@ st.markdown(
     }
 
     /* Confirmación visual sutil en verde menta al rellenar campos de texto (excepto PIN) */
-    section[data-testid="stSidebar"] div[data-baseweb="input"]:has(input:not([type="password"]):not(:placeholder-shown)) {
+    section[data-testid="stSidebar"] div[data-baseweb="base-input"]:has(input:not([type="password"]):not(:placeholder-shown)) {
         background-color: #F2FBF5 !important;
         border: 1px solid #86EFAC !important;
         transition: all 0.25s ease;
     }
-    section[data-testid="stSidebar"] div[data-baseweb="input"]:has(input:not([type="password"]):not(:placeholder-shown)) input {
+    section[data-testid="stSidebar"] div[data-baseweb="base-input"]:has(input:not([type="password"]):not(:placeholder-shown)) input {
         background-color: transparent !important;
         color: #14532D !important;
         font-weight: 500 !important;
