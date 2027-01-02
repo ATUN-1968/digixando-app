@@ -200,12 +200,12 @@ st.markdown(
     }
 
     /* Confirmación visual sutil en verde menta al rellenar campos de texto (excepto PIN) */
-    section[data-testid="stSidebar"] div[data-baseweb="input"]:has(input[type="text"]:not(:placeholder-shown)) {
+    section[data-testid="stSidebar"] div[data-baseweb="input"]:has(input:not[type="password"]:not(:placeholder-shown)) {
         background-color: #F2FBF5 !important;
         border: 1px solid #86EFAC !important;
         transition: all 0.25s ease;
     }
-    section[data-testid="stSidebar"] div[data-baseweb="input"]:has(input[type="text"]:not(:placeholder-shown)) input {
+    section[data-testid="stSidebar"] div[data-baseweb="input"]:has(inputnot[type="password"]:not(:placeholder-shown)) input {
         background-color: transparent !important;
         color: #14532D !important;
         font-weight: 500 !important;
@@ -353,6 +353,8 @@ with st.sidebar:
                     digitos_pc,
                     raiz_gasto,
                 )
+
+                st.session_state["ajuste_confirmado_email"] = email_gestoria               
                 st.session_state["editar_ajustes_activo"] = False
                 st.success("Ajuste guardado para próximos lotes.")
                 st.rerun()
