@@ -81,7 +81,7 @@ def deducir_trimestre_lote(registros: list[dict]) -> str:
     q_actual = (ahora.month - 1) // 3 + 1
     return f"{q_actual}T {ahora.year}"
 
-def comprimir_imagen_bytes(img_bytes: bytes, max_lado: int = 2400, calidad: int = 90) -> tuple[bytes, str]:
+def comprimir_imagen_bytes(img_bytes: bytes, max_lado: int = 1600, calidad: int = 78) -> tuple[bytes, str]:
     try:
         with Image.open(io.BytesIO(img_bytes)) as img:
             if img.mode in ("RGBA", "P"):
@@ -151,13 +151,13 @@ def _llamar_api_documento(elemento: tuple[int, tuple[str, bytes | str, str]], pr
         except Exception as e:
             print(f"Error en {nombre_archivo} [intento {intento}]: {e}", flush=True)
             if intento < 2:
-                time.sleep(1.5)
+                time.sleep(0.8)
                 continue
     return idx_img, nombre_archivo, []
 
 def analizar_lote(carpeta: Path, nif_cliente_esperado: str) -> list[dict]:
     imagenes = obtener_imagenes_de_carpeta(carpeta)
-    print(f"Encontradas {len(imagenes)} imagenes/paginas para procesar en paralelo (12 hilos)...")
+    print(f"Encontradas {len(imagenes)} imagenes/paginas para procesar en paralelo (20 hilos)...")
     prompt = f"""
     Eres un experto fiscal español en LIVA, IRPF y RD 1619/2012.
     REGLA CRÍTICA DE ESCANEO MÚLTIPLE: Una misma imagen o página PDF puede contener VARIOS tickets, recibos o facturas pegados juntos (por ejemplo, 2, 3, 4 o más tickets en un mismo folio A4).
@@ -171,7 +171,7 @@ def analizar_lote(carpeta: Path, nif_cliente_esperado: str) -> list[dict]:
     """
 
     items_indexados = list(enumerate(imagenes))
-    with ThreadPoolExecutor(max_workers=12) as executor:
+    with ThreadPoolExecutor(max_workers=20) as executor:
         resultados_paralelos = list(executor.map(lambda it: _llamar_api_documento(it, prompt), items_indexados))
 
     resultados_paralelos.sort(key=lambda x: x[0])
@@ -427,7 +427,7 @@ def construir_hoja_control_revision(ws, registros: list[dict], meta: dict):
     lineas_firma = [
         ("Firma: ___________________________________________", "Firma: _______________________________________________________"),
         ("Nombre Revisor: __________________________________", f"NIF / Titular: {meta['cliente'].upper()} - {meta['nif']}"),
-        ("Fecha: ____/____/2026", "Fecha: ____/____/2026")
+        ("Fecha: ____/____/2027", "Fecha: ____/____/2027")
     ]
     for offset, (izq, der) in enumerate(lineas_firma, start=1):
         f_idx = fila_firma_tit + offset
