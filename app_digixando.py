@@ -198,7 +198,18 @@ st.markdown(
         font-weight: 700 !important;
         border-radius: 8px !important;
     }
-    </style>
+
+    /* Confirmación visual sutil en verde menta al rellenar campos de texto (excepto PIN) */
+    section[data-testid="stSidebar"] div[data-baseweb="input"]:has(input[type="text"]:not(:placeholder-shown)) {
+        background-color: #F2FBF5 !important;
+        border: 1px solid #86EFAC !important;
+        transition: all 0.25s ease;
+    }
+    section[data-testid="stSidebar"] div[data-baseweb="input"]:has(input[type="text"]:not(:placeholder-shown)) input {
+        background-color: transparent !important;
+        color: #14532D !important;
+        font-weight: 500 !important;
+    }
 
 
     """,
@@ -784,7 +795,7 @@ if st.button(
                     except Exception:
                         return False
 
-                correo_enviado = _enviar_copia()
+                    correo_enviado = False
 
                 nativos_dict = {}
                 for nativo in archivos_nativos:
@@ -915,7 +926,7 @@ if "resultado_digixando" in st.session_state:
             f"Asientos verificados ({meta.get('config_contable', meta['software'])}) que cumplen requisitos formales LIVA (Art. 97)."
         )
         st.dataframe(df_ok, use_container_width=True, hide_index=True)
- with t2:
+    with t2:
         st.caption("Resguardos TPV sin factura, albaranes, duplicados o tickets sin NIF frenados antes del Modelo 303.")
         st.dataframe(df_rev, use_container_width=True, hide_index=True)
 
