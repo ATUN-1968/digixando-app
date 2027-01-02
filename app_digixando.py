@@ -915,7 +915,64 @@ if "resultado_digixando" in st.session_state:
             f"Asientos verificados ({meta.get('config_contable', meta['software'])}) que cumplen requisitos formales LIVA (Art. 97)."
         )
         st.dataframe(df_ok, use_container_width=True, hide_index=True)
-
-    with t2:
+ with t2:
         st.caption("Resguardos TPV sin factura, albaranes, duplicados o tickets sin NIF frenados antes del Modelo 303.")
         st.dataframe(df_rev, use_container_width=True, hide_index=True)
+
+# --- PIE LEGAL Y CUMPLIMIENTO NORMATIVO (LSSI-CE / RGPD / LOPDGDD) ---
+st.divider()
+st.caption(
+    "© 2027 Digixando.es · Titular: Hely Francisco Diaz Sandoval · "
+    "Cumplimiento LSSI-CE (Ley 34/2002) y RGPD (UE) 2016/679."
+)
+
+with st.expander("⚖️ Aviso Legal, Política de Privacidad y Contrato de Encargado del Tratamiento (Art. 28 RGPD)", expanded=False):
+    tab_aviso, tab_priv, tab_encargado = st.tabs([
+        "1. Aviso Legal (Art. 10 LSSI-CE)",
+        "2. Política de Privacidad (RGPD)",
+        "3. Encargado del Tratamiento (Art. 28 RGPD)",
+    ])
+
+    with tab_aviso:
+        st.markdown(
+            """
+            **Información General (Artículo 10 de la Ley 34/2002, de 11 de julio, de Servicios de la Sociedad de la Información y de Comercio Electrónico - LSSI-CE):**
+            * **Titular y Responsable:** HELY FRANCISCO DIAZ SANDOVAL
+            * **NIF / NIE:** Z3052234R
+            * **Domicilio:** Calle Jaramago 23, 3-A, Madrid (España)
+            * **Correo electrónico de contacto:** contacto@digixando.es
+            * **Sitio web:** https://digixando.es
+
+            **Objeto y Alcance del Servicio:**
+            Digixando.es es una herramienta tecnológica de apoyo a la clasificación documental y pre-validación de requisitos formales en materia de IVA, IRPF e Impuesto sobre Sociedades (Ley 37/1992 del IVA y Real Decreto 1619/2012). Los resultados, clasificaciones e informes generados constituyen un soporte técnico automatizado y no sustituyen el criterio profesional ni la revisión definitiva del asesor fiscal o contable responsable de la presentación de autoliquidaciones ante la Agencia Estatal de Administración Tributaria (AEAT).
+
+            **Propiedad Intelectual:**
+            El código fuente, algoritmos, estructura de datos, diseño y contenidos de Digixando.es son propiedad exclusiva de su titular, quedando prohibida su reproducción, ingeniería inversa o distribución sin autorización expresa.
+            """
+        )
+
+    with tab_priv:
+        st.markdown(
+            """
+            **Protección de Datos Personales (Reglamento (UE) 2016/679 - RGPD y Ley Orgánica 3/2018 - LOPDGDD):**
+            * **Responsable del Tratamiento:** Hely Francisco Diaz Sandoval (NIE: Z3052234R), con domicilio en Calle Jaramago 23, 3-A, Madrid y correo contacto@digixando.es.
+            * **Finalidad del Tratamiento:** Gestión del alta de gestorías y asesorías profesionales, control del saldo de documentos procesados, facturación de paquetes contratados y envío de los enlaces contables generados.
+            * **Base Jurídica (Art. 6.1.b y 6.1.c RGPD):** Ejecución de la relación contractual de prestación de servicios solicitada por el usuario profesional y cumplimiento de obligaciones legales y tributarias.
+            * **Conservación de Datos:** Los datos de registro de la gestoría y su historial de saldo se conservarán mientras se mantenga activa la cuenta o durante los plazos exigidos por la normativa fiscal y mercantil española.
+            * **Ejercicio de Derechos (Arts. 15 a 22 RGPD):** Puede ejercer sus derechos de acceso, rectificación, supresión, oposición, limitación del tratamiento y portabilidad enviando una solicitud a **contacto@digixando.es**. Asimismo, tiene derecho a presentar una reclamación ante la **Agencia Española de Protección de Datos (AEPD)** (www.aepd.es).
+            """
+        )
+
+    with tab_encargado:
+        st.markdown(
+            """
+            **Acuerdo de Encargado del Tratamiento (Artículo 28 del RGPD y Artículo 33 de la LOPDGDD):**
+            En relación con las facturas, tickets y documentos contables de terceros (autónomos y sociedades clientes de la gestoría) que el usuario sube a la plataforma:
+            * **Roles:** La Gestoría o Asesoría usuaria actúa en calidad de **Responsable del Tratamiento**, y el titular de Digixando.es actúa exclusivamente como **Encargado del Tratamiento**, siguiendo únicamente las instrucciones automatizadas del usuario para la extracción y clasificación contable.
+            * **Destrucción Inmediata y Cero Almacenamiento Documental (Art. 5.1.c y Art. 32 RGPD):** Los archivos (PDF, JPG, PNG, WEBP o ZIP) subidos a Digixando.es se procesan exclusivamente en memoria temporal aislada durante los segundos que dura el análisis y **se eliminan automática e irreversiblemente al finalizar el proceso**. Digixando.es no almacena copias de las facturas de sus clientes ni utiliza dichos documentos para entrenar modelos de inteligencia artificial.
+            * **Confidencialidad:** El Encargado del Tratamiento garantiza el deber de secreto profesional y la aplicación de medidas técnicas y organizativas de cifrado en tránsito (TLS/HTTPS) para proteger la integridad de la información.
+            """
+        )
+
+    
+   
