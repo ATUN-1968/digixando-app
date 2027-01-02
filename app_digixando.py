@@ -307,7 +307,11 @@ with st.sidebar:
         else 0
     )
 
-    mostrar_editor = (not es_gestoria_recurrente) or st.session_state["editar_ajustes_activo"]
+    ya_tiene_ajuste = es_gestoria_recurrente or (
+    bool(email_gestoria) and st.session_state.get("ajuste_confirmado_email") == email_gestoria
+    )
+    mostrar_editor = (not ya_tiene_ajuste) or st.session_state["editar_ajustes_activo"]
+
 
     if not mostrar_editor:
         software_ui = prefs["software_pref"]
@@ -797,7 +801,7 @@ if st.button(
                     except Exception:
                         return False
 
-                    correo_enviado = False
+                correo_enviado = False
 
                 nativos_dict = {}
                 for nativo in archivos_nativos:
